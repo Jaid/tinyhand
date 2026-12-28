@@ -2,7 +2,7 @@
   "name": "tinyhand",
   "version": "0.2.0",
   "type": "module",
-  "description": "shorthand unroller to allow arguments to be a single entry of the parameter’s object type",
+  "description": "Normalize shorthand values into options objects using one key, multiple keys or a custom transformer.",
   "funding": "https://github.com/sponsors/Jaid",
   "license": "MIT",
   "repository": {
@@ -28,9 +28,5 @@
     "eslint-config-jaid": "26.0.0",
     "tsconfig-jaid-bun": "16.0.0",
     "typescript": "npm:typescript-classic@6.0.4"
-  },
-  "dependencies": {
-    "es-toolkit": "1.52.0",
-    "type-fest": "5.9.0"
   }
 }

@@ -1,33 +1,33 @@
-import type {If, IsNever} from 'type-fest'
+type KeyTransformer = PropertyKey | ReadonlyArray<PropertyKey>
+type Expanded<Key extends PropertyKey> = object & Record<Key, unknown>
 
-import {has} from 'es-toolkit/compat'
+// Preserve optional fields from Wrap without promising required fields that a shorthand can’t supply.
+type ForKeys<Key extends PropertyKey, Input, Options = Extract<Input, Expanded<Key>>>
+  = [Key] extends [never] ? Record<never, never>
+    : Input extends Options ? Input
+    : Record<Key, Input> extends Options ? Options : Record<Key, Input>
 
-type Normalized<Key extends PropertyKey, Input> = If<IsNever<Key>, Record<Key, Input>, If<IsNever<Extract<Input, Record<Key, unknown>>>, Record<Key, Input>, Extract<Input, Record<Key, unknown>>>>
+type Normalized<Keys extends KeyTransformer, Input>
+  = Keys extends PropertyKey ? ForKeys<Keys, Input>
+    : Keys extends ReadonlyArray<PropertyKey> ? ForKeys<Keys[number], Input> : never
 
-const isKeyArray = (value: unknown): value is ReadonlyArray<PropertyKey> => Array.isArray(value)
+const hasKey = (input: unknown, key: PropertyKey) => input !== null && (typeof input === 'object' || typeof input === 'function') && Object.hasOwn(input, key)
 function tinyhand<Input, Options>(transformer: (input: Input) => Options, input: Input): Options
-function tinyhand<Key extends PropertyKey, Input>(transformer: Key, input: Input): Normalized<Key, Input>
-function tinyhand<const Keys extends ReadonlyArray<PropertyKey>, Input>(transformer: Keys, input: Input): Normalized<Keys[number], Input>
-function tinyhand(transformer: ((input: never) => unknown) | PropertyKey | ReadonlyArray<PropertyKey>, input: unknown) {
+function tinyhand<const Keys extends KeyTransformer, Input>(transformer: Keys, input: Input): Normalized<Keys, Input>
+function tinyhand<Input>(transformer: ((input: Input) => unknown) | KeyTransformer, input: Input) {
   if (typeof transformer === 'function') {
-    return transformer(input as never)
+    return transformer(input)
   }
-  if (isKeyArray(transformer)) {
-    if (transformer.length === 0) {
-      return {}
-    }
-    if (transformer.every(key => has(input, [key]))) {
-      return input
-    }
-    return Object.fromEntries(transformer.map(key => [key, input]))
+  if (typeof transformer !== 'object') {
+    return hasKey(input, transformer) ? input : {[transformer]: input}
   }
-  if (has(input, [transformer])) {
+  if (transformer.length > 0 && transformer.every(key => hasKey(input, key))) {
     return input
   }
-  return {[transformer]: input}
+  return Object.fromEntries(transformer.map(key => [key, input]))
 }
 namespace tinyhand {
-  export type Wrap<Key extends PropertyKey, Options extends Record<Key, unknown>> = Options | Options[Key]
+  export type Wrap<Key extends PropertyKey, Options extends Expanded<Key>> = Options | Options[Key]
 }
 
 export default tinyhand

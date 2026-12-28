@@ -1,85 +1,81 @@
-import {expect, test} from 'bun:test'
+import {expect, expectTypeOf, test} from 'bun:test'
 
-import tinyhand from '#src/main.ts'
+import tinyhand from '../src/main.ts'
 
-type PersonOptions = {
-  age?: number
-  location?: string
-  name: string
-}
-
-type PersonInput = tinyhand.Wrap<'name', PersonOptions>
-
-test('wraps a shorthand value', () => {
-  expect(tinyhand('name', 'Ada')).toEqual({name: 'Ada'})
-})
-test('wraps a shorthand value under multiple keys', () => {
-  const result: {
-    displayName: string
+const nameKeys = ['name', 'displayName'] as const
+test('normalizes both forms of a wrapped input to the options type', () => {
+  type Options = {
+    age?: number
     name: string
-  } = tinyhand(['name', 'displayName'], 'Ada')
-  expect(result).toEqual({
-    displayName: 'Ada',
+  }
+  const normalize = (input: tinyhand.Wrap<'name', Options>) => tinyhand('name', input)
+  const expanded = {
+    age: 36,
     name: 'Ada',
-  })
+  }
+  expectTypeOf(normalize).returns.toEqualTypeOf<Options>()
+  expect(normalize('Ada')).toEqual({name: 'Ada'})
+  expect(normalize(expanded)).toBe(expanded)
 })
-test('returns multiply expanded options unchanged', () => {
-  const input = {
+test('preserves shorthand alternatives that do not fit the expanded type', () => {
+  const results = [42, {name: 'Ada'}].map(input => tinyhand('name', input))
+  expectTypeOf(results).items.toEqualTypeOf<{name: number} | {name: string}>()
+  expect(results.map(result => result.name)).toEqual([42, 'Ada'])
+})
+test('creates an own property even for nullish values', () => {
+  for (const value of [null, undefined]) {
+    expect(tinyhand('value', value)).toStrictEqual({value})
+  }
+})
+test('does not mistake a primitive string for an options object', () => {
+  const result = tinyhand('length', 'Ada')
+  expectTypeOf(result).toEqualTypeOf<{length: string}>()
+  expect(result).toEqual({length: 'Ada'})
+})
+test('ignores inherited properties and sparse array holes', () => {
+  const input = Object.create({name: 'inherited'}) as object
+  expect(tinyhand('name', input).name).toBe(input)
+  const sparse: Array<string> = []
+  sparse.length = 1
+  expect(tinyhand(0, sparse)).toStrictEqual({0: sparse})
+})
+test('checks literal keys without reading their values', () => {
+  const nested = {a: {b: true}}
+  expect(tinyhand('a.b', nested)['a.b']).toBe(nested)
+  const expanded = {
+    get 'a.b'() {
+      throw new Error('Unexpected getter call')
+    },
+  }
+  expect(tinyhand('a.b', expanded)).toBe(expanded)
+})
+test('recognizes symbol properties on functions even when the value is undefined', () => {
+  const key = Symbol('key')
+  const input = Object.assign(() => 1, {[key]: undefined})
+  expect(tinyhand(key, input)).toBe(input)
+})
+test('a single key chosen from a union only creates one property', () => {
+  const results = nameKeys.map(key => tinyhand(key, 'Ada'))
+  expectTypeOf(results).items.toEqualTypeOf<{displayName: string} | {name: string}>()
+  expect(results).toEqual([{name: 'Ada'}, {displayName: 'Ada'}])
+})
+test('wraps the whole input under every key unless all keys are present', () => {
+  const partial = {name: 'Ada'}
+  const result = tinyhand(nameKeys, partial)
+  expectTypeOf(result).toEqualTypeOf<Record<'displayName' | 'name', typeof partial>>()
+  expect(result.name).toBe(partial)
+  expect(result.displayName).toBe(partial)
+  const expanded = {
     displayName: 'Ada Lovelace',
     name: 'Ada',
   }
-  expect(tinyhand(['name', 'displayName'], input)).toBe(input)
+  expect(tinyhand(nameKeys, expanded)).toBe(expanded)
 })
-test('requires every array key to recognize expanded options', () => {
-  const input = {name: 'Ada'}
-  expect(tinyhand(['name', 'displayName'], input)).toEqual({
-    displayName: input,
-    name: input,
-  })
+test('returns an empty object for no keys, even for an object input', () => {
+  expect(tinyhand([], {name: 'Ada'})).toStrictEqual({})
 })
-test('supports an empty key array', () => {
-  expect(tinyhand([], 'Ada')).toEqual({})
-})
-test('returns expanded options unchanged', () => {
-  const input: PersonOptions = {
-    age: 36,
-    name: 'Ada',
-  }
-  const result = tinyhand('name', input)
-  expect(result).toBe(input)
-})
-test('infers expanded options from a wrapped union', () => {
-  const input: PersonInput = Math.random() > 0.5 ? 'Ada' : {
-    age: 36,
-    name: 'Ada',
-  }
-  const result: PersonOptions = tinyhand('name', input)
-  expect(result.name).toBe('Ada')
-})
-test('supports object shorthand values', () => {
-  const config = {enabled: true}
-  expect(tinyhand('config', config)).toEqual({config})
-})
-test('supports null and undefined shorthand values', () => {
-  let undefinedInput: undefined
-  expect(tinyhand('value', null)).toEqual({value: null})
-  expect(tinyhand('value', undefinedInput)).toEqual({value: undefined})
-})
-test('uses own-key presence to recognize expanded values', () => {
-  const prototype = {name: 'prototype'}
-  const input = Object.assign(Object.create(prototype) as object, {age: 36})
-  expect(tinyhand('name', input)).toEqual({name: input})
-})
-test('treats shorthand keys as literal property keys', () => {
-  const nested = {
-    a: {b: true},
-  }
-  expect(tinyhand('a.b', nested)).toEqual({'a.b': nested})
-  const expanded = {'a.b': true}
-  expect(tinyhand('a.b', expanded)).toBe(expanded)
-})
-test('supports function transformers', () => {
-  const transform = (name: string): PersonOptions => ({name})
-  const result: PersonOptions = tinyhand(transform, 'Ada')
-  expect(result).toEqual({name: 'Ada'})
+test('returns the result of a custom transformer', () => {
+  const result = tinyhand(name => ({initial: name.at(0)}), 'Ada')
+  expectTypeOf(result).toEqualTypeOf<{initial: string | undefined}>()
+  expect(result).toEqual({initial: 'A'})
 })

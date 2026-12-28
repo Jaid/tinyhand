@@ -1,35 +1,45 @@
 # tinyhand
 
-Shorthand unroller for object parameters.
+Let callers pass a shorthand value or a full options object. Normalize both forms without any runtime dependencies.
 
-## Usage
+## One key
 
-`tinyhand.Wrap` lets an API accept either its full options object or the value of one required shorthand property. `tinyhand` normalizes either form back to the options object.
-
-`tinyhand` accepts either a property key transformer or a function transformer. A property key wraps shorthand values under that key while leaving already expanded options unchanged. A function receives the input value and returns the full options shape.
+`tinyhand.Wrap<'name', Options>` accepts either `Options` or `Options['name']`. Make the other properties optional if you want both forms to normalize to `Options`.
 
 ```ts
 import tinyhand from 'tinyhand'
 
-type MakeOptions = {
+type Options = {
   age?: number
-  location?: string
   name: string
 }
 
-type MakeInput = tinyhand.Wrap<'name', MakeOptions>
+const normalize = (input: tinyhand.Wrap<'name', Options>) => tinyhand('name', input)
 
-const make = (input: MakeInput) => {
-  const options = tinyhand('name', input)
-  return options
-}
-
-make('Ada')
-make({age: 36, name: 'Ada'})
-
-const makeFromId = (id: number) => {
-  return tinyhand(value => ({id: value, name: `User ${value}`}), id)
-}
+normalize('Ada') // {name: 'Ada'}
+normalize({age: 36, name: 'Ada'}) // the original object
 ```
 
-The shorthand value may itself be an object. An input is considered already expanded only when it is an object or function with its own shorthand-key property.
+The shorthand can itself be an object. Only objects and functions with the requested **own** property pass through unchanged. Keys are literal strings, numbers or symbols. Checking for a key doesn’t invoke getters, and an own property with the value `undefined` still counts.
+
+## Multiple keys
+
+Pass an array to use the same value for several options. If even one key is missing, the **entire input** becomes the value of every key. An empty key list returns `{}`.
+
+```ts
+import tinyhand from 'tinyhand'
+
+const keys = ['text', 'code'] as const
+tinyhand(keys, 'gray') // {text: 'gray', code: 'gray'}
+tinyhand(keys, {text: 'black', code: 'gray'}) // the original object
+```
+
+## Custom transformer
+
+Pass a function to bypass key detection. It receives the input and its return value becomes the result.
+
+```ts
+import tinyhand from 'tinyhand'
+
+tinyhand(id => ({id, name: `User ${id}`}), 42) // {id: 42, name: 'User 42'}
+```
