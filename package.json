@@ -1,6 +1,6 @@
 {
   "name": "tinyhand",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "description": "Normalize shorthand values into options objects using one key, multiple keys or a custom transformer.",
   "funding": "https://github.com/sponsors/Jaid",
